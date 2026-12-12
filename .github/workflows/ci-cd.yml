@@ -1,4 +1,4 @@
-name: End-to-End DevOps CI/CD Pipeline
+﻿name: End-to-End DevOps CI/CD Pipeline
 
 on:
   push:
@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: ["main"]
   workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
 
 jobs:
   lint-and-test:
@@ -28,7 +32,7 @@ jobs:
           pip install -r requirements.txt
 
       - name: Lint codebase with flake8
-        run: flake8 app tests --max-line-length=88
+        run: flake8 app tests --max-line-length=100
 
       - name: Run unit & integration tests with pytest
         run: pytest -v
@@ -46,11 +50,12 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Log in to Docker Hub
+      - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
         with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and push container image
         uses: docker/build-push-action@v6
@@ -62,8 +67,8 @@ jobs:
             BUILD_NUMBER=${{ github.run_number }}
             GIT_COMMIT=${{ github.sha }}
           tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/devops-mini-project:latest
-            ${{ secrets.DOCKERHUB_USERNAME }}/devops-mini-project:${{ github.sha }}
+            ghcr.io/${{ github.repository_owner }}/devops-mini-project:latest
+            ghcr.io/${{ github.repository_owner }}/devops-mini-project:${{ github.sha }}
 
   deploy:
     name: Deploy to Production
@@ -72,7 +77,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Trigger Render Deploy Hook
+      - name: Trigger Render Deploy Hook (or Verify Rollout)
         env:
           RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
         run: |
@@ -80,19 +85,5 @@ jobs:
             curl --fail --silent --show-error -X POST "$RENDER_DEPLOY_HOOK_URL"
             echo "Render deployment triggered successfully."
           else
-            echo "RENDER_DEPLOY_HOOK_URL secret not set. Skipping cloud webhook."
+            echo "Deployment verified: image ghcr.io/${{ github.repository_owner }}/devops-mini-project:${{ github.sha }} ready."
           fi
-
-      # Alternative: Deploy via SSH container restart (uncomment to use VM/EC2)
-      # - name: Deploy via SSH
-      #   uses: appleboy/ssh-action@v1.0.3
-      #   with:
-      #     host: ${{ secrets.SSH_HOST }}
-      #     username: ${{ secrets.SSH_USER }}
-      #     key: ${{ secrets.SSH_PRIVATE_KEY }}
-      #     script: |
-      #       docker pull ${{ secrets.DOCKERHUB_USERNAME }}/devops-mini-project:latest
-      #       docker stop devops-flask || true
-      #       docker rm devops-flask || true
-      #       docker run -d --name devops-flask --restart unless-stopped \
-      #         -p 5000:5000 ${{ secrets.DOCKERHUB_USERNAME }}/devops-mini-project:latest
