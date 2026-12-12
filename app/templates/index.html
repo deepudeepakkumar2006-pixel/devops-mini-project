@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{ meta.service }} | Service Status Dashboard</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #1d4ed8;
+      --ok: #15803d;
+      --warn: #b45309;
+      --err: #b91c1c;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 32px 24px 64px;
+    }
+
+    .container {
+      max-width: 1080px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+      padding-bottom: 24px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 28px;
+    }
+
+    h1 {
+      font-size: 1.75rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .meta-line {
+      color: var(--muted);
+      font-size: 0.875rem;
+      margin-top: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      padding: 8px 14px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      border-radius: 6px;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+      margin-bottom: 28px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 20px;
+    }
+
+    .label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .value {
+      font-size: 1.75rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .sub {
+      font-size: 0.8125rem;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+
+    .status-ok { color: var(--ok); }
+
+    .bar-track {
+      width: 100%;
+      height: 6px;
+      background: #e2e8f0;
+      border-radius: 3px;
+      overflow: hidden;
+      margin-top: 12px;
+    }
+
+    .bar-fill {
+      height: 100%;
+      background: var(--accent);
+      transition: width 0.25s ease;
+    }
+
+    .section-title {
+      font-size: 1.0625rem;
+      font-weight: 600;
+      margin-bottom: 14px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.875rem;
+    }
+
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      background: #f8fafc;
+    }
+
+    tr:last-child td { border-bottom: none; }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .form-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 20px;
+    }
+
+    input {
+      flex: 1;
+      min-width: 180px;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.875rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>DevOps CI/CD Service Dashboard</h1>
+        <p class="meta-line">
+          v{{ meta.version }} &middot; {{ meta.environment }} &middot;
+          Build {{ meta.build_number }} &middot; Commit {{ meta.git_commit }} &middot;
+          Python {{ meta.python_version }}
+        </p>
+      </div>
+      <div class="actions">
+        <a class="btn" href="/health" target="_blank">Inspect /health</a>
+        <a class="btn" href="/metrics" target="_blank">Inspect /metrics</a>
+        <button class="btn btn-primary" id="refresh-btn" type="button">Refresh Metrics</button>
+      </div>
+    </header>
+
+    <section class="grid">
+      <div class="card">
+        <div class="label">Service Health</div>
+        <div class="value status-ok" id="health-val">Healthy</div>
+        <div class="sub">Host: {{ meta.hostname }}</div>
+      </div>
+
+      <div class="card">
+        <div class="label">CPU Utilization</div>
+        <div class="value" id="cpu-val">{{ stats.cpu_percent }}%</div>
+        <div class="bar-track">
+          <div class="bar-fill" id="cpu-bar" style="width: {{ stats.cpu_percent }}%"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="label">Memory Utilization</div>
+        <div class="value" id="mem-val">{{ stats.memory_percent }}%</div>
+        <div class="bar-track">
+          <div class="bar-fill" id="mem-bar" style="width: {{ stats.memory_percent }}%"></div>
+        </div>
+        <div class="sub mono" id="mem-detail">{{ stats.memory_used_mb }} / {{ stats.memory_total_mb }} MB</div>
+      </div>
+
+      <div class="card">
+        <div class="label">Requests &amp; Uptime</div>
+        <div class="value" id="req-val">{{ total_requests }}</div>
+        <div class="sub mono">Uptime: <span id="uptime-val">{{ stats.uptime_seconds }}</span>s</div>
+      </div>
+    </section>
+
+    <section>
+      <h2 class="section-title">Pipeline &amp; Deployment Activity (In-Memory)</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Stage</th>
+            <th>Status</th>
+            <th>Details</th>
+            <th>Timestamp (UTC)</th>
+          </tr>
+        </thead>
+        <tbody id="events-body">
+          {% for event in events %}
+          <tr>
+            <td><strong>{{ event.stage }}</strong></td>
+            <td class="mono">{{ event.status }}</td>
+            <td>{{ event.detail }}</td>
+            <td class="mono">{{ event.timestamp }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+
+      <form class="form-row" id="event-form">
+        <input id="stage-input" type="text" placeholder="Stage (e.g. Manual Smoke Test)" required />
+        <input id="detail-input" type="text" placeholder="Detail (e.g. Verified /health returned 200 OK)" required />
+        <button class="btn btn-primary" type="submit">Log Event</button>
+      </form>
+    </section>
+  </div>
+
+  <script>
+    async function refreshStatus() {
+      const res = await fetch("/api/status");
+      if (!res.ok) return;
+      const data = await res.json();
+      document.getElementById("cpu-val").textContent = data.metrics.cpu_percent + "%";
+      document.getElementById("cpu-bar").style.width = data.metrics.cpu_percent + "%";
+      document.getElementById("mem-val").textContent = data.metrics.memory_percent + "%";
+      document.getElementById("mem-bar").style.width = data.metrics.memory_percent + "%";
+      document.getElementById("mem-detail").textContent =
+        data.metrics.memory_used_mb + " / " + data.metrics.memory_total_mb + " MB";
+      document.getElementById("req-val").textContent = data.total_requests;
+      document.getElementById("uptime-val").textContent = data.metrics.uptime_seconds;
+
+      const tbody = document.getElementById("events-body");
+      tbody.innerHTML = "";
+      data.events.forEach(function (ev) {
+        const tr = document.createElement("tr");
+        const cells = [ev.stage, ev.status, ev.detail, ev.timestamp];
+        cells.forEach(function (val, idx) {
+          const td = document.createElement("td");
+          if (idx === 0) {
+            const strong = document.createElement("strong");
+            strong.textContent = val;
+            td.appendChild(strong);
+          } else {
+            if (idx === 1 || idx === 3) td.className = "mono";
+            td.textContent = val;
+          }
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+    }
+
+    document.getElementById("refresh-btn").addEventListener("click", refreshStatus);
+
+    document.getElementById("event-form").addEventListener("submit", async function (e) {
+      e.preventDefault();
+      const stage = document.getElementById("stage-input").value.trim();
+      const detail = document.getElementById("detail-input").value.trim();
+      if (!stage || !detail) return;
+      const res = await fetch("/api/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ stage: stage, detail: detail, status: "passed" })
+      });
+      if (res.ok) {
+        document.getElementById("stage-input").value = "";
+        document.getElementById("detail-input").value = "";
+        await refreshStatus();
+      }
+    });
+
+    setInterval(refreshStatus, 5000);
+  </script>
+</body>
+</html>
